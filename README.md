@@ -133,6 +133,16 @@ flutter run --debug -d EMULATOR_ID --dart-define=ALUMNI_USE_API=true --dart-defi
 Replace `EMULATOR_ID` with its listed ID. `10.0.2.2` reaches the computer from the standard Android emulator, without USB forwarding. For Firebase testing, use an emulator image with Google Play services; the physical phone is the demonstrated setup.
 
 ### Chrome
+The app uses the six Laravel login, logout, profile and feed endpoints. Login tokens stay in memory; sign in again after restarting the app or after the 30-minute token expiry. The server validates changes to name and bio. Without a connection, the app shows the content it saved earlier; see Offline mode.
+
+## Offline mode
+
+In API mode the app saves a copy of the signed-in profile, the feed pages already loaded and the posts already opened, in a Hive box on the device (`alumni_offline_cache`). If the connection drops, these saved copies are shown with the banner "You're offline. Showing saved content." Refresh when the connection returns to load current data.
+
+- Profile changes need a connection. Offline, Save shows "You're offline. Connect to save changes." and keeps the draft.
+- Signing in or restoring a saved session still needs the server, so open the app online at least once.
+- Logout, a rejected session or a different account deletes the saved copies.
+- To turn the cache off, run with `--dart-define=ALUMNI_OFFLINE_CACHE=false`.
 
 ```powershell
 flutter run --debug -d chrome --web-hostname=127.0.0.1 --web-port=7357 --dart-define=ALUMNI_USE_API=true --dart-define=ALUMNI_API_BASE_URL=http://127.0.0.1:8000/api/mobile --dart-define=ALUMNI_ALLOW_LOCAL_HTTP=true
