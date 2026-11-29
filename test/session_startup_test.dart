@@ -50,22 +50,57 @@ void main() {
   ) async {
     FlutterSecureStorage.setMockInitialValues({});
     final prefsDir = Directory.systemTemp.createTempSync('alumni-prefs-');
+
     addTearDown(() async {
       await Hive.close();
-      prefsDir.deleteSync(recursive: true);
+
+      // Allow Windows to release temporary Hive file handles.
+      for (var attempt = 0; attempt < 10; attempt++) {
+        try {
+          if (await prefsDir.exists()) {
+            await prefsDir.delete(recursive: true);
+          }
+          break;
+        } on FileSystemException {
+          if (attempt == 9) rethrow;
+
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+        }
+      }
     });
 
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
+
     try {
       await tester.runAsync(() async {
+        Hive.init(prefsDir.path);
         await Hive.openBox<dynamic>('alumni_preferences', path: prefsDir.path);
         await app_entry.main();
       });
-      await tester.pumpAndSettle();
+
+      await tester.pump();
+
+      // Allow asynchronous Hive operations to finish during startup.
+      for (
+        var i = 0;
+        i < 100 && find.byType(TextFormField).evaluate().length != 2;
+        i++
+      ) {
+        await tester.runAsync(() async {
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+        });
+        await tester.pump(const Duration(milliseconds: 20));
+      }
 
       expect(find.byType(TextFormField), findsNWidgets(2));
       expect(find.text('Retry'), findsNothing);
     } finally {
+      // Dispose application widgets before closing Hive.
+      await tester.runAsync(() async {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await Hive.close();
+      });
+
       debugDefaultTargetPlatformOverride = null;
     }
   });
@@ -93,6 +128,7 @@ void main() {
   ) async {
     final firstCheck = Completer<http.Response>();
     final requestedPaths = <String>[];
+
     await openApp(
       tester,
       MockClient((request) async {
@@ -109,6 +145,7 @@ void main() {
 
     expect(find.text('Checking your session...'), findsOneWidget);
     expect(find.byType(TextFormField), findsNothing);
+
     firstCheck.completeError(http.ClientException('Offline'));
     await tester.pumpAndSettle();
 
